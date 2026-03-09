@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Styler</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0e0f11;
+      --surface:   #16181c;
+      --border:    #2a2d35;
+      --muted:     #4a4f5e;
+      --text:      #e8eaf0;
+      --sub:       #8a8fa8;
+      --accent:    #c8a96e;
+
+      --ryan:   #e8543a;
+      --mark:   #3a7bd5;
+      --george: #8b5cf6;
+      --neil:   #10b981;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      overflow-x: hidden;
+    }
+
+    /* ─── Layout ─── */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    /* ─── Header ─── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      font-family: 'DM Serif Display', serif;
+      font-size: 18px;
+      letter-spacing: -0.3px;
+      color: var(--text);
+    }
+    .logo span { color: var(--accent); font-style: italic; }
+    .settings-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--sub);
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .settings-btn:hover { border-color: var(--muted); color: var(--text); }
+
+    /* ─── API Key Panel ─── */
+    .api-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .api-panel.open { display: flex; }
+    .api-label {
+      font-size: 10px;
+      font-family: 'DM Mono', monospace;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--sub);
+    }
+    .api-row { display: flex; gap: 6px; }
+    .api-input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .api-input:focus { border-color: var(--accent); }
+    .api-save {
+      background: var(--accent);
+      color: #0e0f11;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500;
+      font-size: 11px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .api-save:hover { opacity: 0.85; }
+    .api-status {
+      font-size: 10px;
+      color: var(--neil);
+      font-family: 'DM Mono', monospace;
+      display: none;
+    }
+    .api-status.show { display: block; }
+
+    /* ─── Section Label ─── */
+    .section-label {
+      font-size: 10px;
+      font-family: 'DM Mono', monospace;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--sub);
+      margin-bottom: -6px;
+    }
+
+    /* ─── Persona Cards ─── */
+    .personas { display: flex; flex-direction: column; gap: 7px; }
+
+    .persona-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      transition: border-color 0.2s, background 0.2s;
+      user-select: none;
+    }
+    .persona-card:hover { background: #1c1f26; }
+    .persona-card.active { background: #1a1c22; }
+    .persona-card.active.ryan   { border-color: var(--ryan);   }
+    .persona-card.active.mark   { border-color: var(--mark);   }
+    .persona-card.active.george { border-color: var(--george); }
+    .persona-card.active.neil   { border-color: var(--neil);   }
+
+    .persona-icon {
+      width: 34px; height: 34px;
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 17px;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+    .ryan   .persona-icon { background: rgba(232,84,58,0.12); }
+    .mark   .persona-icon { background: rgba(58,123,213,0.12); }
+    .george .persona-icon { background: rgba(139,92,246,0.12); }
+    .neil   .persona-icon { background: rgba(16,185,129,0.12); }
+
+    .persona-card.active.ryan   .persona-icon { background: rgba(232,84,58,0.22); }
+    .persona-card.active.mark   .persona-icon { background: rgba(58,123,213,0.22); }
+    .persona-card.active.george .persona-icon { background: rgba(139,92,246,0.22); }
+    .persona-card.active.neil   .persona-icon { background: rgba(16,185,129,0.22); }
+
+    .persona-info { flex: 1; }
+    .persona-name {
+      font-weight: 500;
+      font-size: 12.5px;
+      color: var(--text);
+      line-height: 1.2;
+    }
+    .persona-desc {
+      font-size: 10.5px;
+      color: var(--sub);
+      margin-top: 1px;
+      line-height: 1.3;
+    }
+
+    .persona-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      border: 1.5px solid var(--muted);
+      transition: border-color 0.2s, background 0.2s;
+      flex-shrink: 0;
+    }
+    .persona-card.active.ryan   .persona-dot { background: var(--ryan);   border-color: var(--ryan);   }
+    .persona-card.active.mark   .persona-dot { background: var(--mark);   border-color: var(--mark);   }
+    .persona-card.active.george .persona-dot { background: var(--george); border-color: var(--george); }
+    .persona-card.active.neil   .persona-dot { background: var(--neil);   border-color: var(--neil);   }
+
+    /* ─── Custom Style Input ─── */
+    .custom-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .custom-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.2s;
+      placeholder-color: var(--muted);
+    }
+    .custom-input::placeholder { color: var(--muted); }
+    .custom-input:focus { border-color: var(--accent); }
+    .custom-input.active { border-color: var(--accent); background: #1a1c22; }
+
+    /* ─── Rewrite Button ─── */
+    .rewrite-btn {
+      width: 100%;
+      padding: 12px;
+      background: var(--accent);
+      color: #0e0f11;
+      border: none;
+      border-radius: 10px;
+      font-family: 'DM Serif Display', serif;
+      font-size: 15px;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      letter-spacing: 0.2px;
+    }
+    .rewrite-btn:hover { opacity: 0.88; }
+    .rewrite-btn:active { transform: scale(0.98); }
+    .rewrite-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* ─── Loading ─── */
+    .loading {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 20px;
+      color: var(--sub);
+    }
+    .loading.show { display: flex; }
+    .spinner {
+      width: 28px; height: 28px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text {
+      font-size: 11px;
+      font-family: 'DM Mono', monospace;
+      color: var(--sub);
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+    /* ─── Result Panel ─── */
+    .result-panel {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+      min-height: 0;
+    }
+    .result-panel.show { display: flex; }
+
+    .result-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .result-badge {
+      font-size: 10px;
+      font-family: 'DM Mono', monospace;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 3px 8px;
+      border-radius: 20px;
+      background: rgba(200,169,110,0.12);
+      color: var(--accent);
+      border: 1px solid rgba(200,169,110,0.25);
+    }
+    .result-persona-tag {
+      font-size: 10px;
+      color: var(--sub);
+      font-family: 'DM Mono', monospace;
+    }
+
+    .result-text {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px;
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--text);
+      overflow-y: auto;
+      flex: 1;
+      min-height: 100px;
+      max-height: 220px;
+      white-space: pre-wrap;
+      font-family: 'DM Sans', sans-serif;
+    }
+
+    /* ─── Action Buttons ─── */
+    .actions { display: flex; gap: 7px; }
+    .btn {
+      flex: 1;
+      padding: 10px 8px;
+      border-radius: 8px;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500;
+      font-size: 12px;
+      cursor: pointer;
+      border: none;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-accept {
+      background: var(--neil);
+      color: #0e0f11;
+    }
+    .btn-decline {
+      background: var(--surface);
+      color: var(--sub);
+      border: 1px solid var(--border);
+    }
+    .btn-retry {
+      background: var(--surface);
+      color: var(--accent);
+      border: 1px solid rgba(200,169,110,0.3);
+    }
+    .btn:hover { opacity: 0.82; }
+
+    /* ─── Error ─── */
+    .error-msg {
+      display: none;
+      background: rgba(232,84,58,0.1);
+      border: 1px solid rgba(232,84,58,0.3);
+      color: #f08070;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+    .error-msg.show { display: block; }
+
+    /* ─── Footer ─── */
+    .footer {
+      margin-top: auto;
+      text-align: center;
+      font-size: 10px;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ─── Scrollbar ─── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">AI <span>Styler</span></div>
+    <button class="settings-btn" id="settingsBtn" title="API Key Settings">⚙</button>
+  </div>
+
+  <!-- API Key Panel -->
+  <div class="api-panel" id="apiPanel">
+    <div class="api-label">Anthropic API Key</div>
+    <div class="api-row">
+      <input type="password" class="api-input" id="apiKeyInput" placeholder="sk-ant-..." />
+      <button class="api-save" id="apiSaveBtn">Save</button>
+    </div>
+    <div class="api-status" id="apiStatus">✓ Key saved for this session</div>
+  </div>
+
+  <!-- Style Selector -->
+  <div class="section-label">Writing Style</div>
+  <div class="personas" id="personaList">
+
+    <div class="persona-card ryan" data-persona="ryan">
+      <div class="persona-icon">🎬</div>
+      <div class="persona-info">
+        <div class="persona-name">Ryan Reynolds</div>
+        <div class="persona-desc">Witty, self-aware & disarmingly funny</div>
+      </div>
+      <div class="persona-dot"></div>
+    </div>
+
+    <div class="persona-card mark" data-persona="mark">
+      <div class="persona-icon">📊</div>
+      <div class="persona-info">
+        <div class="persona-name">Mark Carney</div>
+        <div class="persona-desc">Authoritative, measured & precise</div>
+      </div>
+      <div class="persona-dot"></div>
+    </div>
+
+    <div class="persona-card george" data-persona="george">
+      <div class="persona-icon">🐉</div>
+      <div class="persona-info">
+        <div class="persona-name">George R.R. Martin</div>
+        <div class="persona-desc">Rich narrative with dramatic weight</div>
+      </div>
+      <div class="persona-dot"></div>
+    </div>
+
+    <div class="persona-card neil" data-persona="neil">
+      <div class="persona-icon">🔭</div>
+      <div class="persona-info">
+        <div class="persona-name">Neil deGrasse Tyson</div>
+        <div class="persona-desc">Cosmic curiosity, grounded by fact</div>
+      </div>
+      <div class="persona-dot"></div>
+    </div>
+
+  </div>
+
+  <!-- Custom Style Input -->
+  <div class="custom-row">
+    <input type="text" class="custom-input" id="customStyle" placeholder="Or describe your own style…" />
+  </div>
+
+  <!-- Error -->
+  <div class="error-msg" id="errorMsg"></div>
+
+  <!-- Loading -->
+  <div class="loading" id="loadingState">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loadingText">Rewriting your email…</div>
+  </div>
+
+  <!-- Result -->
+  <div class="result-panel" id="resultPanel">
+    <div class="result-header">
+      <div class="result-badge">Preview</div>
+      <div class="result-persona-tag" id="resultTag"></div>
+    </div>
+    <div class="result-text" id="resultText"></div>
+    <div class="actions">
+      <button class="btn btn-accept" id="acceptBtn">✓ Accept</button>
+      <button class="btn btn-retry" id="retryBtn">↻ Rewrite</button>
+      <button class="btn btn-decline" id="declineBtn">✕ Decline</button>
+    </div>
+  </div>
+
+  <!-- Rewrite Button -->
+  <button class="rewrite-btn" id="rewriteBtn">
+    <span>✦</span> Rewrite Email
+  </button>
+
+  <!-- Footer -->
+  <div class="footer">ai styler · powered by claude</div>
+
+</div>
+
+<script>
+  // ─── State ───────────────────────────────────────────────
+  let apiKey = '';
+  let selectedPersona = null;
+  let lastResult = '';
+  let isOfficeReady = false;
+
+  const PERSONAS = {
+    ryan: {
+      label: 'Ryan Reynolds',
+      prompt: `Rewrite this email in the style of Ryan Reynolds: witty, self-deprecating, 
+        and genuinely funny. Use dry humour, unexpected quips, and a warmth that makes 
+        even serious topics feel approachable. Keep the core message intact but make it 
+        feel like it could star in an Aviation Gin ad.`
+    },
+    mark: {
+      label: 'Mark Carney',
+      prompt: `Rewrite this email in the style of Mark Carney: authoritative, calm, and 
+        intellectually rigorous. Use precise language, structured reasoning, and measured 
+        confidence. Sound like a central banker who has both the data and the wisdom.`
+    },
+    george: {
+      label: 'George R.R. Martin',
+      prompt: `Rewrite this email in the style of George R.R. Martin: rich, narrative-driven, 
+        and full of dramatic weight. Use vivid detail, atmospheric phrasing, and a sense 
+        that stakes are high — even for mundane topics. Keep it compelling but don't write 
+        an actual novel.`
+    },
+    neil: {
+      label: 'Neil deGrasse Tyson',
+      prompt: `Rewrite this email in the style of Neil deGrasse Tyson: intellectually 
+        enthusiastic, full of cosmic perspective, and grounded by scientific rigour. 
+        Connect the topic to larger universal truths where appropriate. Be engaging, 
+        occasionally awe-inspiring, and always precise.`
+    }
+  };
+
+  // ─── Office JS Init ───────────────────────────────────────
+  Office.onReady(() => {
+    isOfficeReady = true;
+    console.log('Office.js ready');
+  });
+
+  // ─── DOM Refs ─────────────────────────────────────────────
+  const settingsBtn   = document.getElementById('settingsBtn');
+  const apiPanel      = document.getElementById('apiPanel');
+  const apiKeyInput   = document.getElementById('apiKeyInput');
+  const apiSaveBtn    = document.getElementById('apiSaveBtn');
+  const apiStatus     = document.getElementById('apiStatus');
+  const personaCards  = document.querySelectorAll('.persona-card');
+  const customInput   = document.getElementById('customStyle');
+  const rewriteBtn    = document.getElementById('rewriteBtn');
+  const loadingState  = document.getElementById('loadingState');
+  const loadingText   = document.getElementById('loadingText');
+  const resultPanel   = document.getElementById('resultPanel');
+  const resultText    = document.getElementById('resultText');
+  const resultTag     = document.getElementById('resultTag');
+  const acceptBtn     = document.getElementById('acceptBtn');
+  const retryBtn      = document.getElementById('retryBtn');
+  const declineBtn    = document.getElementById('declineBtn');
+  const errorMsg      = document.getElementById('errorMsg');
+
+  // ─── Settings Toggle ──────────────────────────────────────
+  settingsBtn.addEventListener('click', () => {
+    apiPanel.classList.toggle('open');
+  });
+
+  apiSaveBtn.addEventListener('click', () => {
+    const key = apiKeyInput.value.trim();
+    if (key.startsWith('sk-ant-') || key.startsWith('sk-')) {
+      apiKey = key;
+      apiStatus.classList.add('show');
+      setTimeout(() => apiPanel.classList.remove('open'), 1200);
+    } else {
+      apiKeyInput.style.borderColor = 'var(--ryan)';
+      setTimeout(() => apiKeyInput.style.borderColor = '', 1500);
+    }
+  });
+
+  // ─── Persona Selection ────────────────────────────────────
+  personaCards.forEach(card => {
+    card.addEventListener('click', () => {
+      personaCards.forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      selectedPersona = card.dataset.persona;
+      customInput.value = '';
+      customInput.classList.remove('active');
+      hideResult();
+      hideError();
+    });
+  });
+
+  customInput.addEventListener('input', () => {
+    if (customInput.value.trim()) {
+      personaCards.forEach(c => c.classList.remove('active'));
+      selectedPersona = null;
+      customInput.classList.add('active');
+    } else {
+      customInput.classList.remove('active');
+    }
+    hideResult();
+    hideError();
+  });
+
+  // ─── Get Email Body ───────────────────────────────────────
+  function getEmailBody() {
+    return new Promise((resolve, reject) => {
+      if (!isOfficeReady) {
+        // Dev mode fallback
+        resolve("Hi Team,\n\nJust wanted to check in on the Q3 report. Can someone send over the latest numbers? We need to review before Thursday's meeting.\n\nThanks");
+        return;
+      }
+      Office.context.mailbox.item.body.getAsync(
+        Office.CoercionType.Text,
+        (result) => {
+          if (result.status === Office.AsyncResultStatus.Succeeded) {
+            resolve(result.value.trim());
+          } else {
+            reject(new Error('Could not read email body.'));
+          }
+        }
+      );
+    });
+  }
+
+  // ─── Set Email Body ───────────────────────────────────────
+  function setEmailBody(text) {
+    return new Promise((resolve, reject) => {
+      if (!isOfficeReady) {
+        resolve();
+        return;
+      }
+      Office.context.mailbox.item.body.setAsync(
+        text,
+        { coercionType: Office.CoercionType.Text },
+        (result) => {
+          if (result.status === Office.AsyncResultStatus.Succeeded) {
+            resolve();
+          } else {
+            reject(new Error('Could not update email body.'));
+          }
+        }
+      );
+    });
+  }
+
+  // ─── Call Claude API ──────────────────────────────────────
+  async function callClaude(emailBody, stylePrompt) {
+    if (!apiKey) throw new Error('No API key set. Click ⚙ to add your Anthropic key.');
+
+    const systemPrompt = `You are an expert email rewriter. Your job is to rewrite emails in specific styles.
+Keep the core message, key details, and intent of the original email intact.
+Return ONLY the rewritten email body — no subject line, no preamble, no explanation.
+Do not add "Subject:" or sign off with a different name unless the style demands it.`;
+
+    const userPrompt = `${stylePrompt}
+
+Original email:
+"""
+${emailBody}
+"""
+
+Rewritten email:`;
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userPrompt }]
+      })
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err?.error?.message || `API error ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data.content[0].text.trim();
+  }
+
+  // ─── Build Style Prompt ───────────────────────────────────
+  function getStylePrompt() {
+    if (customInput.value.trim()) {
+      return `Rewrite this email in the following style: ${customInput.value.trim()}. Keep the core message intact.`;
+    }
+    if (selectedPersona && PERSONAS[selectedPersona]) {
+      return PERSONAS[selectedPersona].prompt;
+    }
+    return null;
+  }
+
+  function getStyleLabel() {
+    if (customInput.value.trim()) return customInput.value.trim();
+    if (selectedPersona) return PERSONAS[selectedPersona].label;
+    return '';
+  }
+
+  // ─── UI States ────────────────────────────────────────────
+  function showLoading(persona) {
+    loadingText.textContent = `Channelling ${persona}…`;
+    loadingState.classList.add('show');
+    resultPanel.classList.remove('show');
+    rewriteBtn.disabled = true;
+    hideError();
+  }
+
+  function hideLoading() {
+    loadingState.classList.remove('show');
+    rewriteBtn.disabled = false;
+  }
+
+  function showResult(text, label) {
+    lastResult = text;
+    resultText.textContent = text;
+    resultTag.textContent = label;
+    resultPanel.classList.add('show');
+    rewriteBtn.style.display = 'none';
+  }
+
+  function hideResult() {
+    resultPanel.classList.remove('show');
+    rewriteBtn.style.display = '';
+  }
+
+  function showError(msg) {
+    errorMsg.textContent = msg;
+    errorMsg.classList.add('show');
+  }
+
+  function hideError() {
+    errorMsg.classList.remove('show');
+  }
+
+  // ─── Main Rewrite Flow ────────────────────────────────────
+  async function doRewrite() {
+    const stylePrompt = getStylePrompt();
+    const styleLabel  = getStyleLabel();
+
+    if (!stylePrompt) {
+      showError('Please select a writing style or enter a custom one.');
+      return;
+    }
+
+    let emailBody;
+    try {
+      emailBody = await getEmailBody();
+    } catch (e) {
+      showError(e.message);
+      return;
+    }
+
+    if (!emailBody || emailBody.length < 5) {
+      showError('The email appears to be empty. Write something first!');
+      return;
+    }
+
+    showLoading(styleLabel);
+
+    try {
+      const result = await callClaude(emailBody, stylePrompt);
+      hideLoading();
+      showResult(result, styleLabel);
+    } catch (e) {
+      hideLoading();
+      showError(e.message);
+    }
+  }
+
+  // ─── Button Handlers ──────────────────────────────────────
+  rewriteBtn.addEventListener('click', doRewrite);
+
+  retryBtn.addEventListener('click', () => {
+    hideResult();
+    doRewrite();
+  });
+
+  acceptBtn.addEventListener('click', async () => {
+    try {
+      await setEmailBody(lastResult);
+      hideResult();
+      showError('');
+      // Brief confirmation flash
+      acceptBtn.textContent = '✓ Applied!';
+      setTimeout(() => { acceptBtn.textContent = '✓ Accept'; }, 1500);
+    } catch (e) {
+      showError('Could not update email: ' + e.message);
+    }
+  });
+
+  declineBtn.addEventListener('click', () => {
+    hideResult();
+  });
+</script>
+</body>
+</html>
